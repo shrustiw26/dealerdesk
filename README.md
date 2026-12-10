@@ -1,7 +1,7 @@
 # DealerDesk
 
 **Lead & test-ride management dashboard for two-wheeler dealership sales teams.**
-Full stack app built with **React 18 + TypeScript** on the frontend and **Node.js + Express + MongoDB** on the backend, with Redis caching, Kafka events and an AI-generated lead summary.
+Full stack app built with **React 18 + TypeScript** on the frontend and **Node.js + Express + MongoDB** on the backend, with Redis caching, Kafka events and notifications, real-time updates over Socket.IO, and an AI-generated lead summary.
 
 > Status: personal project, in progress.
 
@@ -13,6 +13,8 @@ Full stack app built with **React 18 + TypeScript** on the frontend and **Node.j
 - **Activity log** – record calls, visits and notes per lead
 - **AI lead summary** – one click gives a short summary, a next-best-action and a priority. Uses any OpenAI-compatible LLM API when a key is set, and falls back to a rule engine otherwise
 - **Role-based access (JWT)** – salespeople see only their own leads; managers see everything, can reassign leads and get a dashboard
+- **Notifications (Kafka consumer)** – a bell in the top bar shows new-lead assignments, test-ride bookings and (for managers) won / lost leads. A Kafka consumer turns events into notifications; without Kafka the same handler runs in-process
+- **Real-time updates (Socket.IO)** – when anyone changes a lead, the pipeline board, dashboard and bell update for the owner and managers without a refresh
 - **Manager dashboard** – total leads, conversion rate, test rides today, overdue follow-ups, leads by stage and team performance (MongoDB aggregation)
 
 ## Tech stack
@@ -22,12 +24,14 @@ Full stack app built with **React 18 + TypeScript** on the frontend and **Node.j
 | Frontend | React 18, TypeScript, Vite, Redux Toolkit + RTK Query, React Router (protected routes) |
 | Backend | Node.js, Express, TypeScript, Mongoose (MongoDB), Zod validation, JWT auth (bcrypt) |
 | Caching | Redis (ioredis) – list and dashboard responses, invalidated on writes |
-| Events | Apache Kafka (kafkajs) – `lead.assigned`, `lead.stage_changed`, `test_ride.scheduled` |
+| Events | Apache Kafka (kafkajs) – producer for `lead.assigned`, `lead.stage_changed`, `test_ride.scheduled`; consumer group `dealerdesk-notifications` (idempotent, with retries) |
+| Real-time | Socket.IO (JWT-authenticated, rooms per user + managers); client invalidates RTK Query cache on events |
 | AI | OpenAI-compatible chat completions API with a rule-based fallback |
 | Testing | Jest (backend), Vitest + React Testing Library (frontend) |
+| CI | GitHub Actions – typecheck, tests and build for server and client, plus a Docker image build |
 | DevOps | Docker, Docker Compose |
 
-Redis, Kafka and the LLM key are **optional**: without them the API still runs (no caching, events are logged, AI uses the rule engine).
+Redis, Kafka and the LLM key are **optional**: without them the API still runs (no caching, events are handled in-process, AI uses the rule engine).
 
 ## Architecture
 
@@ -35,7 +39,8 @@ Redis, Kafka and the LLM key are **optional**: without them the API still runs (
 React (Vite) ──REST──> Express API ──> MongoDB
                            │
                            ├──> Redis   (cache)
-                           ├──> Kafka   (domain events)
+                           ├──> Kafka   (domain events → notification consumer)
+                           ├──> Socket.IO (live updates to browsers)
                            └──> LLM API (lead insight, with rule-based fallback)
 ```
 
@@ -49,9 +54,9 @@ dealerdesk/
 │       └── pages/      Login, Pipeline, LeadDetail, FollowUps, TestRides, Dashboard
 ├── server/            Express + TypeScript API
 │   └── src/
-│       ├── models/     User, Lead, TestRide
-│       ├── routes/     auth, leads, testRides, dashboard
-│       ├── services/   cache (Redis), events (Kafka), ai (LLM)
+│       ├── models/     User, Lead, TestRide, Notification
+│       ├── routes/     auth, leads, testRides, dashboard, notifications
+│       ├── services/   cache (Redis), events (Kafka producer + consumer), notifications, realtime (Socket.IO), ai (LLM)
 │       ├── middleware/ JWT auth, roles, error handling
 │       └── utils/      lead insight rules (unit tested)
 └── docker-compose.yml MongoDB, Redis, Kafka
@@ -85,8 +90,8 @@ To enable the LLM summary, set `LLM_API_KEY` (and optionally `LLM_API_URL`, `LLM
 ## Tests
 
 ```bash
-cd server && npm test   # Jest – lead insight rules
-cd client && npm test   # Vitest + React Testing Library – LeadCard
+cd server && npm test   # Jest – lead insight rules, notification rules, search escaping
+cd client && npm test   # Vitest + React Testing Library – LeadCard, notification time labels
 ```
 
 ## API overview
@@ -102,6 +107,9 @@ cd client && npm test   # Vitest + React Testing Library – LeadCard
 | GET | `/api/leads/follow-ups/due` | Due / overdue follow-ups |
 | GET/POST/PATCH | `/api/test-rides` | List, book and update test rides |
 | GET | `/api/dashboard` | Manager stats (manager only) |
+| GET | `/api/notifications` | Latest notifications + unread count |
+| PATCH | `/api/notifications/:id/read` | Mark one as read |
+| POST | `/api/notifications/read-all` | Mark all as read |
 
 ## Screenshots
 
@@ -109,7 +117,7 @@ _Add screenshots of the pipeline board, lead page and dashboard here._
 
 ## Roadmap
 
-- Kafka consumer service for push / WhatsApp notifications on lead assignment
+- Send notifications to WhatsApp / push in addition to the in-app bell
 - Calendar view for test rides
 - Deploy (Render / Railway + MongoDB Atlas)
 

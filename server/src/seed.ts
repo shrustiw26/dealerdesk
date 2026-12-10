@@ -5,12 +5,13 @@ import { config } from './config';
 import { User } from './models/User';
 import { Lead } from './models/Lead';
 import { TestRide } from './models/TestRide';
+import { Notification } from './models/Notification';
 
 const day = 24 * 60 * 60 * 1000;
 
 async function seed() {
   await mongoose.connect(config.mongoUri);
-  await Promise.all([User.deleteMany({}), Lead.deleteMany({}), TestRide.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Lead.deleteMany({}), TestRide.deleteMany({}), Notification.deleteMany({})]);
 
   const passwordHash = await bcrypt.hash('demo123', 10);
   const [manager, rahul, sneha] = await User.create([
