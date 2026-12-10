@@ -7,6 +7,12 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { getCached, setCached, invalidate } from '../services/cache';
 import { publish, TOPICS } from '../services/events';
 import { generateLeadInsight } from '../services/ai';
+import { broadcastLeadsChanged } from '../services/realtime';
+
+/** Escapes user input before it is used in a RegExp, so search text can't inject patterns. */
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 const router = Router();
 router.use(requireAuth);
@@ -41,7 +47,10 @@ router.get(
 
     const filter: FilterQuery<LeadDoc> = { ...scopeFilter(req) };
     if (stage) filter.stage = stage;
-    if (q) filter.$or = [{ customerName: new RegExp(q, 'i') }, { phone: new RegExp(q, 'i') }];
+    if (q) {
+      const pattern = new RegExp(escapeRegex(q), 'i');
+      filter.$or = [{ customerName: pattern }, { phone: pattern }];
+    }
 
     const leads = await Lead.find(filter).populate('assignedTo', 'name').sort({ updatedAt: -1 }).limit(200);
     await setCached(cacheKey, leads, 30);
@@ -81,7 +90,8 @@ router.post(
     const lead = await Lead.create({ ...body, assignedTo });
     await invalidate('leads:');
     await invalidate('dashboard');
-    await publish(TOPICS.LEAD_ASSIGNED, { leadId: lead.id, assignedTo: String(assignedTo) });
+    await publish(TOPICS.LEAD_ASSIGNED, { leadId: lead.id, assignedTo: String(assignedTo), by: req.user!.id });
+    broadcastLeadsChanged(String(assignedTo));
     res.status(201).json(lead);
   })
 );
@@ -101,11 +111,14 @@ router.patch(
     await invalidate('dashboard');
 
     if (body.stage && body.stage !== before.stage) {
-      await publish(TOPICS.LEAD_STAGE_CHANGED, { leadId: before.id, from: before.stage, to: body.stage });
+      await publish(TOPICS.LEAD_STAGE_CHANGED, { leadId: before.id, from: before.stage, to: body.stage, by: req.user!.id });
     }
     if (body.assignedTo && body.assignedTo !== String(before.assignedTo)) {
-      await publish(TOPICS.LEAD_ASSIGNED, { leadId: before.id, assignedTo: body.assignedTo });
+      await publish(TOPICS.LEAD_ASSIGNED, { leadId: before.id, assignedTo: body.assignedTo, by: req.user!.id });
+      // The previous owner's board must drop the lead too.
+      broadcastLeadsChanged(before.assignedTo ? String(before.assignedTo) : null);
     }
+    broadcastLeadsChanged(lead?.assignedTo ? String(lead.assignedTo) : null);
     return res.json(lead);
   })
 );
@@ -121,6 +134,7 @@ router.post(
     );
     if (!lead) return res.status(404).json({ message: 'Lead not found' });
     await invalidate('leads:');
+    broadcastLeadsChanged(lead.assignedTo ? String(lead.assignedTo) : null);
     return res.json(lead);
   })
 );
@@ -151,6 +165,7 @@ router.delete(
     if (!lead) return res.status(404).json({ message: 'Lead not found' });
     await invalidate('leads:');
     await invalidate('dashboard');
+    broadcastLeadsChanged(lead.assignedTo ? String(lead.assignedTo) : null);
     return res.status(204).end();
   })
 );

@@ -2,11 +2,14 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../app/store';
 import { loggedOut } from '../features/authSlice';
 import { api } from '../app/api';
+import { useRealtime } from '../app/useRealtime';
+import { NotificationBell } from './NotificationBell';
 
 export function Layout() {
   const user = useAppSelector((s) => s.auth.user);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  useRealtime();
 
   const logout = () => {
     dispatch(loggedOut());
@@ -24,6 +27,7 @@ export function Layout() {
           <NavLink to="/test-rides">Test Rides</NavLink>
           {user?.role === 'manager' && <NavLink to="/dashboard">Dashboard</NavLink>}
         </nav>
+        <NotificationBell />
         <span className="user">
           {user?.name} ({user?.role})
           <button className="link-btn" onClick={logout}>Logout</button>

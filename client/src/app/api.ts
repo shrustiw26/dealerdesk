@@ -1,6 +1,6 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { RootState } from './store';
-import type { DashboardStats, Lead, LeadInsight, LeadStage, TestRide, User } from '../types';
+import type { AppNotification, DashboardStats, Lead, LeadInsight, LeadStage, TestRide, User } from '../types';
 
 export const api = createApi({
   reducerPath: 'api',
@@ -12,7 +12,7 @@ export const api = createApi({
       return headers;
     },
   }),
-  tagTypes: ['Lead', 'TestRide', 'Dashboard'],
+  tagTypes: ['Lead', 'TestRide', 'Dashboard', 'Notification'],
   endpoints: (build) => ({
     login: build.mutation<{ token: string; user: User }, { email: string; password: string }>({
       query: (body) => ({ url: '/auth/login', method: 'POST', body }),
@@ -64,6 +64,18 @@ export const api = createApi({
       query: () => '/dashboard',
       providesTags: ['Dashboard'],
     }),
+    getNotifications: build.query<{ items: AppNotification[]; unread: number }, void>({
+      query: () => '/notifications',
+      providesTags: ['Notification'],
+    }),
+    markNotificationRead: build.mutation<AppNotification, string>({
+      query: (id) => ({ url: `/notifications/${id}/read`, method: 'PATCH' }),
+      invalidatesTags: ['Notification'],
+    }),
+    markAllNotificationsRead: build.mutation<void, void>({
+      query: () => ({ url: '/notifications/read-all', method: 'POST' }),
+      invalidatesTags: ['Notification'],
+    }),
   }),
 });
 
@@ -81,4 +93,7 @@ export const {
   useScheduleTestRideMutation,
   useUpdateTestRideMutation,
   useGetDashboardQuery,
+  useGetNotificationsQuery,
+  useMarkNotificationReadMutation,
+  useMarkAllNotificationsReadMutation,
 } = api;

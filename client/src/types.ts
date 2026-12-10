@@ -61,3 +61,12 @@ export interface DashboardStats {
   ridesToday: number;
   overdueFollowUps: number;
 }
+
+export interface AppNotification {
+  _id: string;
+  type: 'lead_assigned' | 'test_ride_scheduled' | 'lead_closed';
+  message: string;
+  link?: string;
+  read: boolean;
+  createdAt: string;
+}

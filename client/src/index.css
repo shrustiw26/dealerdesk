@@ -77,3 +77,18 @@ button.secondary { background: #e8ebf0; color: var(--text); }
 
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
 .login-page .form { width: 360px; max-width: 90vw; }
+
+/* Notification bell */
+.bell { position: relative; }
+.bell-btn { position: relative; background: none; color: #c9d4f2; padding: 6px; display: flex; }
+.bell-btn:hover { color: #fff; }
+.bell-count { position: absolute; top: -2px; right: -4px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; padding: 0 4px; }
+.bell-panel { position: absolute; right: 0; top: 36px; width: 340px; max-width: calc(100vw - 32px); background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(17, 33, 74, 0.18); z-index: 20; }
+.bell-head { padding: 10px 12px; margin: 0; border-bottom: 1px solid var(--border); }
+.bell-head .link-btn { padding: 0; font-size: 13px; }
+.bell-empty { padding: 16px 12px; margin: 0; }
+.bell-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.bell-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: none; color: var(--text); border-radius: 0; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.bell-item:hover { background: var(--bg); }
+.bell-item.unread { background: #eef3ff; }
+.bell-item.unread span:first-child { font-weight: 600; }
